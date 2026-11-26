@@ -13,6 +13,14 @@ KinderSort is an offline desktop app for kindergarten teachers. It scans event p
 
 ---
 
+## Demo
+
+[![Watch the KinderSort demo](docs/assets/kindersort-demo-poster.jpg)](https://lerlerchan.github.io/KinderSort/#demo)
+
+[Watch the 68-second demo](https://lerlerchan.github.io/KinderSort/#demo) · [Download MP4](https://lerlerchan.github.io/KinderSort/assets/kindersort-demo.mp4)
+
+Silent walkthrough with English on-screen captions: folder setup, sorting, summary and output review. Processing footage is accelerated and labelled.
+
 ## Highlights
 
 | Feature | Detail |

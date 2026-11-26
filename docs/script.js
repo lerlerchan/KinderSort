@@ -2,6 +2,7 @@
 
 const translations = {
   en: {
+    demo_kicker: 'WATCH KINDERSORT IN ACTION', demo_title: 'From photos to student folders.', demo_lead: 'A 68-second walkthrough of folder setup, sorting and reviewing the results.', demo_note: 'Silent video with English on-screen captions. Processing is shown at 3.25× speed; actual runtime varies. Always verify matches before sharing photos.', demo_download: 'Download the demo (MP4)',
     announcement: 'Made for teachers. Designed to work offline.',
     nav_features: 'Features', nav_guide: 'How it works', nav_faq: 'FAQ', nav_download: 'Download',
     eyebrow: 'THE SIMPLER WAY TO SORT SCHOOL PHOTOS', hero_title: 'More memories.<br /><em>Less sorting.</em>',
@@ -30,6 +31,7 @@ const translations = {
     footer_tagline: 'Less time organising. More time remembering.', footer_releases: 'Releases', footer_guide: "Teacher's guide", footer_note: 'An unofficial preview of the project website. Not yet published or endorsed by the repository owner.', footer_back: 'Back to top ↑'
   },
   zh: {
+    demo_kicker: '观看 KINDERSORT 操作演示', demo_title: '从活动照片到学生文件夹。', demo_lead: '68 秒演示：选择文件夹、开始分类并检查结果。', demo_note: '无声视频，配有英文画面字幕。处理片段以 3.25 倍速播放，实际耗时因电脑和照片而异。分享照片前请核对匹配结果。', demo_download: '下载演示视频（MP4）',
     announcement: '为老师而设计，无需联网即可整理照片。',
     nav_features: '主要功能', nav_guide: '使用方法', nav_faq: '常见问题', nav_download: '下载',
     eyebrow: '让学校活动照片整理变得更简单', hero_title: '珍藏更多回忆。<br /><em>减少整理时间。</em>',

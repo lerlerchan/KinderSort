@@ -35,12 +35,20 @@ class TestLowSpec(unittest.TestCase):
                 self.sort_one(low_spec)
                 self.assertEqual(self.faces.face_encodings.call_args.kwargs["num_jitters"], jitters)
 
-    def test_reference_uses_fast_detector_first_and_never_full_size(self):
+    def test_reference_is_shrunk_in_every_mode(self):
+        (self.references / "Ali.jpg").write_bytes(b"x")
+        for low_spec in (True, False):
+            with self.subTest(low_spec=low_spec):
+                self.sorter.low_spec = low_spec
+                self.sorter._load_and_resize = Mock(return_value="shrunk")
+                self.sorter.load_references()
+                self.assertEqual(self.faces.face_locations.call_args.args, ("shrunk",))
+
+    def test_reference_uses_fast_detector_first(self):
         self.sorter.low_spec = True
         (self.references / "Ali.jpg").write_bytes(b"x")
         self.sorter.load_references()
         self.assertEqual(self.models(), ["hog"])
-        self.faces.load_image_file.assert_not_called()
 
     def test_reference_retries_with_cnn_before_rejecting(self):
         self.sorter.low_spec = True
@@ -48,8 +56,10 @@ class TestLowSpec(unittest.TestCase):
         self.faces.face_locations.side_effect = [[], [(0, 8, 8, 0)]]
         self.sorter.load_references()
         self.assertEqual(self.models(), ["hog", "cnn"])
+        retry = self.faces.face_locations.call_args.kwargs
+        self.assertEqual(retry["number_of_times_to_upsample"], 0)
 
-    def test_normal_mode_reference_detection_is_unchanged(self):
+    def test_normal_mode_reference_uses_cnn(self):
         (self.references / "Ali.jpg").write_bytes(b"x")
         self.sorter.load_references()
         self.assertEqual(self.models(), ["cnn"])

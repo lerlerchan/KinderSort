@@ -60,8 +60,8 @@ class PhotoSorter:
             logger: Destination for progress and error records.
             low_spec: Trade some accuracy for speed and memory. Event photos
                 skip the CNN retry and are encoded once instead of three
-                times (this dominates group photos), and reference photos are shrunk before
-                detection instead of running CNN at full resolution.
+                times (this dominates group photos). Reference photos use CNN
+                only when the fast detector finds no face.
         """
         super().__init__()
         self.reference_folder = reference_folder
@@ -152,17 +152,20 @@ class PhotoSorter:
             validate_input_path(ref_path)
             stage = "image reading"
             try:
+                # CNN memory use grows with image size: a full-resolution phone
+                # photo needs more than 16 GB, and 1000 x 1000 about 4 GB.
+                image = self._load_and_resize(ref_path)
+                stage = "face detection"
                 if self.low_spec:
-                    image = self._load_and_resize(ref_path)
-                    stage = "face detection"
                     locations = face_recognition.face_locations(image)
                     if not locations:
-                        # A missed reference blocks the whole run, so this
-                        # retry is worth its cost even on a slow PC.
-                        locations = face_recognition.face_locations(image, model="cnn")
+                        # A missed reference blocks the whole run, so retry
+                        # with CNN. Skipping its 2x enlargement cuts memory to
+                        # a quarter and is safe for large portrait faces.
+                        locations = face_recognition.face_locations(
+                            image, number_of_times_to_upsample=0, model="cnn"
+                        )
                 else:
-                    image = face_recognition.load_image_file(str(ref_path))
-                    stage = "face detection"
                     locations = face_recognition.face_locations(image, model="cnn")
                 stage = "face encoding"
                 encodings = face_recognition.face_encodings(

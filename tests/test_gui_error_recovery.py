@@ -19,8 +19,10 @@ class TestGuiErrorRecovery(unittest.TestCase):
             spec.loader.exec_module(self.gui)
         # Bypass Tk construction but bind the actual controller implementation.
         self.app = object.__new__(self.gui.KinderSortApp)
-        for name in ('_start_btn', '_cancel_btn', '_progress_var', '_status_label', '_timer_label', '_summary_text'):
+        for name in ('_start_btn', '_export_btn', '_cancel_btn', '_progress_var', '_status_label', '_timer_label', '_summary_text'):
             setattr(self.app, name, Mock())
+        self.app._format_var = Mock(get=Mock(return_value="Don't export"))
+        self.app._low_spec_var = Mock(get=Mock(return_value=False))
         self.app._sort_start_time = None
         self.app._ticker_id = 'timer'
         self.app._cancel_flag = threading.Event()

@@ -90,6 +90,17 @@ When all three folders are selected, the app is ready.
 
 ---
 
+### Optional — Albums and Low-Spec PC
+
+Under **Albums and speed** you can choose:
+
+- **Export to** — Word, PowerPoint, both, or *Don't export*. If you choose a format before clicking Start Sorting, albums are made automatically when sorting finishes.
+- **Make** — *One file per student* (best for sending to parents) or *One file for the class*.
+- **Photos per page** — 1, 2 or 4 photos on each Word page or PowerPoint slide.
+- **Low-spec PC** — sorts faster and uses much less memory, but may miss some small or side-facing faces, so more photos can land in `_unmatched`. It is ticked automatically on PCs with 4 GB of memory or less.
+
+---
+
 ### Step 5 — Start Sorting
 
 Click the large green **Start Sorting** button.
@@ -123,6 +134,24 @@ Total is the number of discovered activity photos, including unprocessed photos 
 
 ---
 
+### Step 7 — Check, Then Export Albums
+
+Face recognition can make mistakes, so for albums you will share:
+
+1. Sort with **Export to** set to *Don't export*.
+2. Open each student's folder. Delete wrong photos, and move in any missed ones from `_unmatched`.
+3. Choose Word, PowerPoint or both, then click **Export Albums**. Only the Output Folder needs to be selected.
+
+Albums are saved in `Output/_albums`. Each page shows the student's name, and each photo shows its event name.
+
+- Photos in `_unmatched` are never put in an album.
+- Exporting again never overwrites an album; the new one is named `Ali_2.docx`, `Ali_3.docx` and so on.
+- Albums with more than 100 photos continue in `Ali_part2.docx`, so that they open easily on a slow PC.
+- Photos are shrunk inside albums to keep files small. The full-size copies stay in the student folders.
+- A class album contains every child's photos. Send parents the one-file-per-student version instead.
+
+---
+
 ## Understanding Your Output Folder
 
 After sorting, your Output folder will look like this:
@@ -138,6 +167,9 @@ Output/
     _unmatched/
         Sports_Day__blurry_photo.jpg
         Sports_Day__background_only.jpg
+    _albums/                      ← only if you exported albums
+        Ali.docx
+        Ali.pptx
     kindersort_log.txt
 ```
 
@@ -178,6 +210,9 @@ are partially covered or turned away.
 **Fix:** Allow time for the current operation. Runtime varies by computer and photo content.
 Watch the status line — if it shows a new filename, it is still running.
 
+### Sorting is very slow, or the PC freezes
+**Fix:** Tick **Low-spec PC**, close other programs such as the web browser, and try again.
+
 ### Output folder photos have long names like `Sports_Day__IMG_001.jpg`
 This is normal! The event folder name is added as a prefix so you always know
 which event a photo came from.
@@ -195,7 +230,7 @@ which event a photo came from.
 ## Safety, Retry and Privacy
 
 - Use ordinary local folders without symlinks, junctions or other reparse points. Output must neither contain nor be inside either input folder. Do not replace files or folders while sorting.
-- Reference photos must be directly in Reference, one per student, with unique names ignoring case and extension. Do not use `_unmatched` or `kindersort_log.txt` as the name before the image extension, or names ending in a period or space. Use names valid on Windows and one face per photo.
+- Reference photos must be directly in Reference, one per student, with unique names ignoring case and extension. Do not use `_unmatched`, `_albums` or `kindersort_log.txt` as the name before the image extension, or names ending in a period or space. Use names valid on Windows and one face per photo.
 - Supported formats: `.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`. Other extensions are ignored.
 - Output errors stop the batch. Completed copies remain; a group photo may have copies in only some student folders. After correcting the problem, inspect existing output or choose a new empty output folder. Retrying preserves existing photos and may add `_2`, `_3` copies.
 - The log is `Output/kindersort_log.txt`. It can contain student names, local paths, match distances and reference-library error text. Runtime log write failures may leave the log incomplete without a GUI warning; do not rely on it as a complete audit trail.

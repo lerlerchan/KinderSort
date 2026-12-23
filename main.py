@@ -5,15 +5,37 @@ Single-window tkinter application that drives the PhotoSorter pipeline with a
 background thread so the UI remains responsive during processing.
 """
 
+import logging
+import re
+import sys
 import threading
 import time
-import re
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from album_export import POWERPOINT, WORD, ExportOptions, export_albums
 from sorter import PhotoSorter
-from utils import setup_logger, validate_folder_separation
+from utils import (
+    ALBUMS_FOLDER,
+    is_low_memory_pc,
+    setup_logger,
+    validate_folder_separation,
+)
+
+APP_VERSION = "1.4"
+
+EXPORT_FORMATS: dict[str, tuple[str, ...]] = {
+    "Don't export": (),
+    "Word (.docx)": (WORD,),
+    "PowerPoint (.pptx)": (POWERPOINT,),
+    "Word and PowerPoint": (WORD, POWERPOINT),
+}
+"""Album format choices shown to the teacher."""
+
+EXPORT_SPLITS = {"One file per student": False, "One file for the class": True}
+"""Album split choices, mapped to ExportOptions.whole_class."""
+
 
 class KinderSortApp(tk.Tk):
     """Main application window for KinderSort — Student Photo Organiser."""
@@ -24,7 +46,7 @@ class KinderSortApp(tk.Tk):
     def __init__(self) -> None:
         """Initialise the window, build all widgets, and configure layout."""
         super().__init__()
-        self.title("KinderSort v1.3 — Student Photo Organiser")
+        self.title(f"KinderSort v{APP_VERSION} — Student Photo Organiser")
         self.minsize(self.MIN_WIDTH, self.MIN_HEIGHT)
         self.resizable(True, True)
 
@@ -32,6 +54,12 @@ class KinderSortApp(tk.Tk):
         self._reference_var = tk.StringVar()
         self._events_var = tk.StringVar()
         self._output_var = tk.StringVar()
+
+        # Album export and performance choices
+        self._format_var = tk.StringVar(value=next(iter(EXPORT_FORMATS)))
+        self._split_var = tk.StringVar(value=next(iter(EXPORT_SPLITS)))
+        self._per_page_var = tk.StringVar(value="2")
+        self._low_spec_var = tk.BooleanVar(value=is_low_memory_pc())
 
         # Cancellation flag shared between GUI and worker thread
         self._cancel_flag = threading.Event()
@@ -73,7 +101,9 @@ class KinderSortApp(tk.Tk):
 
         folders_frame.columnconfigure(1, weight=1)
 
-        # Start / Cancel buttons
+        self._build_options_section(root_frame)
+
+        # Start / Export / Cancel buttons
         btn_frame = tk.Frame(root_frame)
         btn_frame.pack(fill=tk.X, pady=(0, 12))
 
@@ -90,6 +120,16 @@ class KinderSortApp(tk.Tk):
             command=self._on_start,
         )
         self._start_btn.pack(side=tk.LEFT, padx=(0, 8))
+
+        self._export_btn = tk.Button(
+            btn_frame,
+            text="Export Albums",
+            font=("Helvetica", 11),
+            padx=16,
+            pady=8,
+            command=self._on_export,
+        )
+        self._export_btn.pack(side=tk.LEFT, padx=(0, 8))
 
         self._cancel_btn = tk.Button(
             btn_frame,
@@ -137,6 +177,30 @@ class KinderSortApp(tk.Tk):
         )
         btn.grid(row=row, column=2, padx=(8, 0), pady=4)
 
+    def _build_options_section(self, parent: tk.Widget) -> None:
+        """Build the album export choices and the low-spec checkbox."""
+        frame = tk.LabelFrame(parent, text="Albums and speed", padx=8, pady=8)
+        frame.pack(fill=tk.X, pady=(0, 12))
+
+        for row, column, label, variable, values, width in (
+            (0, 0, "Export to:", self._format_var, list(EXPORT_FORMATS), 21),
+            (0, 2, "Photos per page:", self._per_page_var, ["1", "2", "4"], 4),
+            (1, 0, "Make:", self._split_var, list(EXPORT_SPLITS), 21),
+        ):
+            tk.Label(frame, text=label, anchor="w").grid(
+                row=row, column=column, sticky="w", padx=(0, 8), pady=4
+            )
+            ttk.Combobox(
+                frame, textvariable=variable, values=values, state="readonly", width=width
+            ).grid(row=row, column=column + 1, sticky="w", padx=(0, 16), pady=4)
+
+        tk.Checkbutton(
+            frame,
+            text="Low-spec PC (faster sorting, may miss some faces)",
+            variable=self._low_spec_var,
+            anchor="w",
+        ).grid(row=2, column=0, columnspan=4, sticky="w")
+
     def _build_progress_section(self, parent: tk.Widget) -> None:
         """Build the progress bar and status label."""
         progress_frame = tk.LabelFrame(parent, text="Progress", padx=8, pady=8)
@@ -180,6 +244,150 @@ class KinderSortApp(tk.Tk):
         folder = filedialog.askdirectory(title="Select folder")
         if folder:
             string_var.set(folder)
+
+    def _export_options(self) -> ExportOptions | None:
+        """Return the chosen album settings, or None for "Don't export"."""
+        formats = EXPORT_FORMATS[self._format_var.get()]
+        if not formats:
+            return None
+        return ExportOptions(
+            formats=formats,
+            whole_class=EXPORT_SPLITS[self._split_var.get()],
+            photos_per_page=int(self._per_page_var.get()),
+        )
+
+    def _set_busy(self, busy: bool) -> None:
+        """Allow either starting work or cancelling it, never both."""
+        idle_state = tk.DISABLED if busy else tk.NORMAL
+        self._start_btn.config(state=idle_state)
+        self._export_btn.config(state=idle_state)
+        self._cancel_btn.config(state=tk.NORMAL if busy else tk.DISABLED)
+
+    def _on_export(self) -> None:
+        """Export albums from an output folder that was sorted earlier."""
+        if self._closing or (self._worker is not None and self._worker.is_alive()):
+            return
+        output = self._output_var.get().strip()
+        if not output or not Path(output).is_dir():
+            messagebox.showerror(
+                "Missing output folder",
+                "Please select the Output folder that contains your sorted photos.",
+            )
+            return
+        options = self._export_options()
+        if options is None:
+            messagebox.showerror(
+                "Choose a format",
+                "Please choose Word, PowerPoint or both next to \"Export to\".",
+            )
+            return
+
+        output_path = Path(output)
+        self._set_busy(True)
+        self._cancel_flag.clear()
+        self._clear_summary()
+        self._progress_var.set(0)
+        self._set_status("Preparing albums…")
+        self._start_ticker()
+        try:
+            logger = setup_logger(output_path)
+            thread = threading.Thread(
+                target=self._run_export, args=(output_path, options, logger), daemon=True
+            )
+            self._worker = thread
+            thread.start()
+        except Exception as exc:  # noqa: BLE001
+            self._on_export_done({"error": self._export_error_message(exc)}, "")
+
+    def _run_export(
+        self,
+        output_path: Path,
+        options: ExportOptions,
+        logger: logging.Logger,
+        sort_summary: dict[str, object] | None = None,
+    ) -> None:
+        """Worker thread: write albums, then report to the main thread.
+
+        Args:
+            output_path: Folder of sorted student folders.
+            options: Teacher's album choices.
+            logger: Destination for export records.
+            sort_summary: Result of the sort that has just finished, if any,
+                so an export problem never hides the sorting result.
+        """
+        try:
+            result = export_albums(
+                output_path, options, logger, self._on_progress, self._cancel_flag.is_set
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Album export failed")
+            result = {"error": self._export_error_message(exc)}
+        if sort_summary is None:
+            self.after(0, self._on_export_done, result, str(output_path / ALBUMS_FOLDER))
+        else:
+            sort_summary["export"] = result
+            sort_summary["albums_folder"] = str(output_path / ALBUMS_FOLDER)
+            self.after(0, self._on_done, sort_summary)
+
+    @staticmethod
+    def _export_error_message(exc: Exception) -> str:
+        """Explain an album export failure in plain language."""
+        if isinstance(exc, PermissionError):
+            reason = "Access was denied. Check folder permissions."
+        elif isinstance(exc, MemoryError):
+            reason = "The PC ran out of memory. Close other programs or choose one file per student."
+        elif isinstance(exc, OSError):
+            reason = "A file could not be written. Check disk space and that the drive is connected."
+        elif isinstance(exc, ValueError):
+            reason = "The output folder contains links or shortcuts that cannot be used safely."
+        else:
+            reason = f"The operation failed ({type(exc).__name__})."
+        return (
+            f"Album export failed.\n{reason}\n\n"
+            "Your sorted photos are safe. Correct the problem, then click Export Albums."
+        )
+
+    @staticmethod
+    def _export_lines(result: dict[str, object], albums_folder: str) -> list[str]:
+        """Describe an album export for the summary box."""
+        if "error" in result:
+            return [str(result["error"])]
+        files, unreadable = result["files"], result["unreadable"]
+        if result["cancelled"]:
+            lines = [f"Album export cancelled. Finished albums kept: {len(files)}"]
+        elif not result["photos"]:
+            return ["No albums made: there are no sorted student photos in the Output folder."]
+        else:
+            lines = [
+                f"Albums made: {len(files)} "
+                f"({result['photos']} photos, {result['students']} students)"
+            ]
+        if files:
+            lines.append(f"Saved in: {albums_folder}")
+        if unreadable:
+            lines.append(f"Photos left out because they could not be read: {len(unreadable)}")
+            lines.extend(f"  {path.parent.name}/{path.name}" for path in unreadable)
+        return lines
+
+    def _on_export_done(self, result: dict[str, object], albums_folder: str) -> None:
+        """Show the result of a stand-alone album export."""
+        if self._closing:
+            return
+        self._stop_ticker()
+        self._set_busy(False)
+        lines = self._export_lines(result, albums_folder)
+        self._write_summary("\n".join(lines))
+        if "error" in result:
+            self._set_status("Album export failed.")
+            messagebox.showerror("Album export failed", lines[0])
+        elif result["cancelled"]:
+            self._set_status("Album export cancelled.")
+        elif not result["photos"]:
+            self._set_status("No sorted photos found.")
+            messagebox.showwarning("No sorted photos", lines[0])
+        else:
+            self._progress_var.set(100)
+            self._set_status("Album export complete.")
 
     def _on_start(self) -> None:
         """Validate inputs then launch the worker thread for all heavy work."""
@@ -233,8 +441,7 @@ class KinderSortApp(tk.Tk):
             return
 
         # Disable start, enable cancel before launching thread
-        self._start_btn.config(state=tk.DISABLED)
-        self._cancel_btn.config(state=tk.NORMAL)
+        self._set_busy(True)
         self._cancel_flag.clear()
         self._clear_summary()
         self._progress_var.set(0)
@@ -251,17 +458,23 @@ class KinderSortApp(tk.Tk):
             ))
             return
         try:
-            sorter = PhotoSorter(ref_path, events_path, output_path, logger)
+            # Tk variables may only be read here, on the main thread.
+            sorter = PhotoSorter(
+                ref_path, events_path, output_path, logger,
+                low_spec=bool(self._low_spec_var.get()),
+            )
             thread = threading.Thread(
-                target=self._run_sorting, args=(sorter,), daemon=True
+                target=self._run_sorting, args=(sorter, self._export_options()), daemon=True
             )
             self._worker = thread
             thread.start()
         except Exception as exc:
             self._on_error(KinderSortApp._failure_message("Worker startup", exc))
 
-    def _run_sorting(self, sorter: PhotoSorter) -> None:
-        """Worker thread: load references, then sort all photos."""
+    def _run_sorting(
+        self, sorter: PhotoSorter, export_options: ExportOptions | None = None
+    ) -> None:
+        """Worker thread: load references, sort all photos, then export albums."""
         try:
             skipped_names = sorter.load_references(
                 progress_callback=self._on_ref_progress
@@ -291,9 +504,14 @@ class KinderSortApp(tk.Tk):
             # Copy sanitized records before handing ownership to the GUI.
             result = dict(summary)
             result["error_details"] = [dict(detail) for detail in sorter.error_details]
-            self.after(0, self._on_done, result)
         except Exception as exc:  # noqa: BLE001
             self.after(0, self._on_error, KinderSortApp._failure_message("Activity sorting / output copying", exc))
+            return
+
+        if export_options is None or self._cancel_flag.is_set():
+            self.after(0, self._on_done, result)
+        else:
+            self._run_export(sorter.output_folder, export_options, sorter.logger, result)
 
     @staticmethod
     def _reference_error_message(exc: Exception) -> str:
@@ -392,6 +610,7 @@ class KinderSortApp(tk.Tk):
         self._closing = True
         self._cancel_flag.set()
         self._start_btn.config(state=tk.DISABLED)
+        self._export_btn.config(state=tk.DISABLED)
         self._cancel_btn.config(state=tk.DISABLED)
         self._stop_ticker()
         self._set_status("Closing… waiting for the current operation to finish safely.")
@@ -423,10 +642,12 @@ class KinderSortApp(tk.Tk):
         if self._closing:
             return
         elapsed = int(time.monotonic() - self._sort_start_time) if self._sort_start_time else None
-        cancelled = self._cancel_flag.is_set()
+        export = summary.get("export")
+        # After an export, the flag can only mean that the export was
+        # cancelled: sorting had already finished.
+        cancelled = self._cancel_flag.is_set() and export is None
         self._stop_ticker(final_elapsed=None if cancelled else elapsed)
-        self._start_btn.config(state=tk.NORMAL)
-        self._cancel_btn.config(state=tk.DISABLED)
+        self._set_busy(False)
         if not cancelled:
             self._progress_var.set(100)
 
@@ -445,6 +666,8 @@ class KinderSortApp(tk.Tk):
             f"Error photos without preserved copies: {summary['skipped']}",
             "(Without preserved copies is a subset of processing errors.)",
         ]
+        if export is not None:
+            lines.extend(["", *self._export_lines(export, str(summary["albums_folder"]))])
         details = summary.get("error_details", [])
         if summary["errors"]:
             lines.extend(["", "Error details (also available in kindersort_log.txt):"])
@@ -454,6 +677,9 @@ class KinderSortApp(tk.Tk):
                 if detail.get("preservation_reason"):
                     lines.append(str(detail["preservation_reason"]))
         self._write_summary("\n".join(lines))
+
+        if export is not None and "error" in export:
+            messagebox.showerror("Album export failed", str(export["error"]))
 
         if summary["total"] == 0:
             messagebox.showwarning(
@@ -468,8 +694,7 @@ class KinderSortApp(tk.Tk):
         if self._closing:
             return
         self._stop_ticker()
-        self._start_btn.config(state=tk.NORMAL)
-        self._cancel_btn.config(state=tk.DISABLED)
+        self._set_busy(False)
         self._set_status("Sorting stopped. Task incomplete.")
         self._write_summary(message)
         messagebox.showerror("Sorting stopped — task incomplete", message)
@@ -498,8 +723,36 @@ class KinderSortApp(tk.Tk):
 # Entry point
 # ---------------------------------------------------------------------------
 
+def run_self_test(reference: Path, events: Path, output: Path) -> int:
+    """Sort and export without a window, to check a packaged build.
+
+    Usage: ``KinderSort.exe --self-test REFERENCE EVENTS OUTPUT``. Runs in
+    low-spec mode and exports both formats. Details go to the output log.
+
+    Returns:
+        0 if photos were matched and both albums were written, otherwise 1.
+    """
+    output.mkdir(parents=True, exist_ok=True)
+    logger = setup_logger(output)
+    try:
+        sorter = PhotoSorter(reference, events, output, logger, low_spec=True)
+        sorter.load_references()
+        summary = sorter.sort_all(lambda *_: None, lambda: False)
+        result = export_albums(
+            output, ExportOptions((WORD, POWERPOINT)), logger, lambda *_: None, lambda: False
+        )
+    except Exception:  # noqa: BLE001 — a windowed build has no console
+        logger.exception("Self-test failed")
+        return 1
+    passed = bool(summary["matched"] and not summary["errors"] and len(result["files"]) >= 2)
+    logger.info("Self-test %s: %s", "passed" if passed else "failed", summary)
+    return 0 if passed else 1
+
+
 def main() -> None:
     """Launch the KinderSort GUI application."""
+    if len(sys.argv) == 5 and sys.argv[1] == "--self-test":
+        raise SystemExit(run_self_test(*map(Path, sys.argv[2:])))
     app = KinderSortApp()
     app.mainloop()
 

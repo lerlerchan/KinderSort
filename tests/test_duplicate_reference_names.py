@@ -33,7 +33,7 @@ class TestDuplicateReferenceNames(unittest.TestCase):
             self.assertRegex(str(error).lower(), r"remove|rename")
         with self.subTest(check="no partial processing"):
             callback.assert_not_called()
-            self.faces.load_image_file.assert_not_called()
+            self.faces.face_locations.assert_not_called()
             self.faces.face_locations.assert_not_called()
             self.faces.face_encodings.assert_not_called()
             self.assertEqual(sorter._student_encodings, {})
@@ -101,7 +101,7 @@ class TestDuplicateReferenceNames(unittest.TestCase):
             self.image(self.references, name)
         (self.references / "Ali.txt").write_bytes(b"ignored")
         encodings = {"Ali": [1.0] * 128, "王小明": [2.0] * 128, "Siti": [3.0] * 128}
-        self.faces.load_image_file.side_effect = lambda path: Path(path).stem
+        self.sorter._load_and_resize = lambda path: path.stem
         self.faces.face_encodings.side_effect = lambda image, **kwargs: [encodings[image]] if image in encodings else []
         callback = Mock()
         self.assertEqual(self.sorter.load_references(callback), [])

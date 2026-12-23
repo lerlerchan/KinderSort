@@ -21,6 +21,8 @@ KinderSort 是一个离线桌面工具，面向幼儿园老师。它会扫描活
 | 仅使用 CPU | 普通 Windows 电脑无需显卡即可运行 |
 | 简易图形界面 | 点击操作，无需使用命令行 |
 | 支持合照 | 同一张照片可复制到多个学生文件夹 |
+| Word / PowerPoint 相册 | 可选每位学生一份或全班一份，每页 1、2 或 4 张照片；无需安装 Microsoft Office |
+| 低配置模式 | 旧电脑整理更快、占用内存更少；内存不超过 4 GB 时默认开启 |
 | 安全操作 | 照片只会**复制**，不会移动或删除原图 |
 | 操作日志 | 自动生成 `kindersort_log.txt` 详细记录 |
 
@@ -40,6 +42,9 @@ KinderSort 是一个离线桌面工具，面向幼儿园老师。它会扫描活
 3. 依次选择三个目录（Reference / Events / Output）
 4. 点击 **Start Sorting**
 5. 查看完成摘要并打开输出目录确认结果
+6. 可选：选择 Word 或 PowerPoint，再点击 **Export Albums** 生成相册
+
+需要 64 位 Windows 10 或 11。
 
 完整图文使用手册：[`guidebook.md`](guidebook.md)
 
@@ -96,6 +101,9 @@ Output/
   _unmatched/
     blurry_photo.jpg
     no_face_detected.jpg
+  _albums/                     ← 仅在导出相册后出现
+    Ali.docx
+    Ali.pptx
   kindersort_log.txt
 ```
 
@@ -122,6 +130,7 @@ Output/
 |---|---|
 | 人脸识别 | `face_recognition` + `dlib` |
 | 图像处理 | `Pillow` |
+| 相册导出 | `python-docx`、`python-pptx` |
 | 图形界面 | `tkinter`（内置） |
 | 打包工具 | `PyInstaller` |
 | 开发语言 | Python 3.10+ |
@@ -130,9 +139,9 @@ Output/
 
 ## 开发者本地运行（源码）
 
-本次验证环境为 Windows、Python **3.11.9**、dlib **19.24.2**、face_recognition **1.3.0**、face_recognition_models **0.3.0**、NumPy **1.26.4**。Python 3.10+ 为源码语法最低要求，其他环境未在本次验收。requirements.txt 固定四项直接运行依赖（包括 Pillow 10.3.0）；模型包为间接依赖。Python 需提供 tkinter。
+本次验证环境为 Windows、Python **3.11.9**、dlib **19.24.2**、face_recognition **1.3.0**、face_recognition_models **0.3.0**、NumPy **1.26.4**。Python 3.10+ 为源码语法最低要求，其他环境未在本次验收。requirements.txt 固定直接运行依赖（包括 Pillow 10.3.0）；模型包为间接依赖。Python 需提供 tkinter。
 
-以下不是保证成功的一键安装流程：Windows 安装 dlib 可能需要兼容编译工具链或单独验证的 wheel。此次未安装依赖、编译 dlib 或验证全新机器。PyInstaller 和 python-docx 分别属于可选打包、文档工具，不属于运行依赖；此次未制作安装程序或发布二进制文件。
+以下不是保证成功的一键安装流程：Windows 安装 dlib 可能需要兼容编译工具链或单独验证的 wheel。此次未安装依赖、编译 dlib 或验证全新机器。PyInstaller 属于可选打包工具，不属于运行依赖；此次未制作安装程序或发布二进制文件。
 
 PowerShell 激活命令为 `.\.venv\Scripts\Activate.ps1`；若现有策略不允许，可直接调用 `.\.venv\Scripts\python.exe`，不要降低系统安全设置。
 
@@ -146,15 +155,17 @@ python main.py
 打包 Windows 可执行文件：
 
 ```bash
-pyinstaller --onefile --windowed --name "KinderSort" main.py
+pyinstaller --noconfirm KinderSort.spec
 # 输出：dist/KinderSort.exe
 ```
+
+正式版本请使用 GitHub 的 `Windows build` 工作流构建：它会编译不含 AVX 指令的 dlib。直接用 `pip` 安装的 dlib 可能启用 AVX，生成的 `.exe` 在部分 Celeron/Pentium 电脑上会崩溃。
 
 ## 安全使用与当前版本说明
 
 - 以 [Markdown 使用手册](guidebook.md#safety-retry-and-privacy) 为当前说明。既有 Word 手册、截图是历史资料，未按此次修复重新生成或验收；Releases 链接不能证明下载的 EXE 已包含这些修改。
 - Output 不得与任一输入相同、互相包含。使用普通本地目录，不使用 symlink、junction 或其他重解析点；运行期间不要替换文件或目录。
-- 参考照直接放在 Reference 下，每人一张，文件名去除扩展名后为姓名；忽略大小写不得重名。不得使用 `_unmatched`、`kindersort_log.txt`，姓名不得以空格或句点结尾，且须符合 Windows 文件命名规则。
+- 参考照直接放在 Reference 下，每人一张，文件名去除扩展名后为姓名；忽略大小写不得重名。不得使用 `_unmatched`、`_albums`、`kindersort_log.txt`，姓名不得以空格或句点结尾，且须符合 Windows 文件命名规则。
 - Events 支持根目录照片与多层子目录。根目录照片使用根目录名称作前缀；嵌套照片使用 Events 下第一级子目录名称作前缀。
 - `_unmatched` 既包含正常未匹配照片，也可能包含处理失败照片可读取的原始字节副本，须根据 Summary 区分。日志位于 `Output/kindersort_log.txt`。
 - Cancel 在参考照加载、活动收集和当前活动照片操作结束后，于下一张照片前停止，不能立即中断识别或复制。关闭窗口会请求取消并等待工作线程安全结束，请勿强制终止。

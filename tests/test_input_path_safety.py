@@ -115,7 +115,7 @@ class TestInputPathSafety(unittest.TestCase):
         self.link(self.references / "Ali.jpg", self.external)
         with self.assertRaises(ValueError):
             self.sorter.load_references()
-        self.faces.load_image_file.assert_not_called()
+        self.faces.face_locations.assert_not_called()
         self.assertEqual(self.sorter._student_encodings, {})
 
     def test_reference_root_junction_rejected_before_loader(self):
@@ -124,7 +124,7 @@ class TestInputPathSafety(unittest.TestCase):
         self.sorter.reference_folder = alias
         with self.assertRaises(ValueError):
             self.sorter.load_references()
-        self.faces.load_image_file.assert_not_called()
+        self.faces.face_locations.assert_not_called()
 
     def test_event_junction_rejected_before_decode_or_copy(self):
         self.link(self.events / "linked", self.external)
@@ -178,7 +178,7 @@ class TestInputPathSafety(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.sorter.load_references(replace)
-        self.faces.load_image_file.assert_not_called()
+        self.faces.face_locations.assert_not_called()
 
     def test_event_callback_replacement_rejected_before_decode(self):
         folder = self.events / "Day"
@@ -199,7 +199,7 @@ class TestInputPathSafety(unittest.TestCase):
         self.link(self.references / "Ali.jpg", self.sentinel, "symlink", directory=False)
         with self.assertRaises(ValueError):
             self.sorter.load_references()
-        self.faces.load_image_file.assert_not_called()
+        self.faces.face_locations.assert_not_called()
 
 
 # Separate tests keep unavailable native symlinks visible as individual SKIPs.

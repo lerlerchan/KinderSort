@@ -25,6 +25,7 @@ class TestGuiAcceptance(unittest.TestCase):
                 patch.object(self.gui.KinderSortApp, 'resizable'), \
                 patch.object(self.gui.KinderSortApp, 'protocol') as protocol, \
                 patch.object(self.gui.tk, 'StringVar'), \
+                patch.object(self.gui.tk, 'BooleanVar'), \
                 patch.object(self.gui.KinderSortApp, '_build_ui'):
             app = self.gui.KinderSortApp()
         self.assertFalse(app._cancel_flag.is_set())
@@ -33,16 +34,19 @@ class TestGuiAcceptance(unittest.TestCase):
         protocol.assert_called_once_with('WM_DELETE_WINDOW', app._on_close)
         # Exercise real widget construction with toolkit factories replaced.
         with patch.multiple(self.gui.tk, **{name: Mock() for name in (
-                'Frame', 'LabelFrame', 'Label', 'Entry', 'Button', 'Text', 'DoubleVar')}):
+                'Frame', 'LabelFrame', 'Label', 'Entry', 'Button', 'Text', 'DoubleVar', 'Checkbutton')}):
             button = self.gui.tk.Button
             label = self.gui.tk.Label
             entry = self.gui.tk.Entry
-            with patch.object(self.gui.ttk, 'Progressbar') as progress:
+            with patch.object(self.gui.ttk, 'Progressbar') as progress, \
+                    patch.object(self.gui.ttk, 'Combobox') as combobox:
                 app._build_ui()
             buttons = {call.kwargs['text']: call.kwargs for call in button.call_args_list}
             self.assertEqual(buttons['Cancel']['state'], 'disabled')
             self.assertEqual(buttons['Start Sorting']['command'], app._on_start)
             self.assertEqual(sum(call.kwargs.get('text') == 'Browse…' for call in button.call_args_list), 3)
+            self.assertEqual(buttons['Export Albums']['command'], app._on_export)
+            self.assertEqual(len(combobox.call_args_list), 3)
             self.assertEqual(len(entry.call_args_list), 3)
             self.assertTrue(all(call.kwargs['state'] == 'readonly' for call in entry.call_args_list))
             self.assertTrue(any(call.kwargs.get('text') == 'Ready.' for call in label.call_args_list))

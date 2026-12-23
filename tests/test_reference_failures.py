@@ -17,7 +17,7 @@ class TestReferenceFailures(unittest.TestCase):
 
     def configure(self, failures):
         """Inject only external image/face API failures by filename and stage."""
-        self.faces.load_image_file.side_effect = lambda path: process("reading", Path(path).name)
+        self.sorter._load_and_resize = Mock(side_effect=lambda path: process("reading", path.name))
         self.faces.face_locations.side_effect = lambda image, **kwargs: process("detection", image)
         self.faces.face_encodings.side_effect = lambda image, **kwargs: process("encoding", image)
 
@@ -55,7 +55,7 @@ class TestReferenceFailures(unittest.TestCase):
         self.assertEqual(self.sorter.load_references(callback), [])
         self.assertEqual(set(self.sorter._student_encodings), {Path(n).stem for n in names})
         self.assertEqual(callback.call_count, 5)
-        self.assertEqual(self.faces.load_image_file.call_count, 5)
+        self.assertEqual(self.sorter._load_and_resize.call_count, 5)
         self.faces.face_encodings.assert_called_with(
             "王小明.PNG", known_face_locations=[(0, 8, 8, 0)], num_jitters=10, model="large"
         )
@@ -90,7 +90,7 @@ class TestReferenceFailures(unittest.TestCase):
         for name in ("Aaron.jpg", "Bad.png", "Zoe.jpg"):
             self.image(self.references, name)
         self.reject({"Bad.png": ("reading", OSError("bad data"))})
-        self.assertEqual(self.faces.load_image_file.call_count, 3)
+        self.assertEqual(self.sorter._load_and_resize.call_count, 3)
 
     def test_t09_collect_multiple_failures(self):
         failures = {
@@ -101,7 +101,7 @@ class TestReferenceFailures(unittest.TestCase):
         for name in failures:
             self.image(self.references, name)
         self.reject(failures)
-        self.assertEqual(self.faces.load_image_file.call_count, 3)
+        self.assertEqual(self.sorter._load_and_resize.call_count, 3)
 
     def test_t10_failed_reload_clears_partial_and_stale_data(self):
         self.image(self.references, "Aaron.jpg")
@@ -127,6 +127,7 @@ class TestReferenceFailures(unittest.TestCase):
         module = self.gui_module()
         app = Mock()
         app._closing = False
+        app._set_busy = lambda busy: module.KinderSortApp._set_busy(app, busy)
         app._on_error = lambda message: module.KinderSortApp._on_error(app, message)
         app.after.side_effect = lambda delay, callback, *args: callback(*args)
         with patch.object(self.sorter, "sort_all", wraps=self.sorter.sort_all) as sort_all:

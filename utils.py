@@ -4,13 +4,55 @@ utils.py — File helpers, naming, and logging for KinderSort.
 No face_recognition dependency — safe to import without dlib installed.
 """
 
+import ctypes
 import logging
 import os
 import shutil
 import stat
+from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+UNMATCHED_FOLDER = "_unmatched"
+ALBUMS_FOLDER = "_albums"
+
+LOW_MEMORY_BYTES = 4 * 1024 ** 3
+"""PCs with this much memory or less start in low-spec mode."""
+
+
+def total_memory_bytes() -> int | None:
+    """Return installed physical memory, or None if it cannot be determined."""
+    try:
+        if os.name != "nt":
+            return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+
+        class MemoryStatus(ctypes.Structure):
+            """Windows MEMORYSTATUSEX structure."""
+
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                *((name, ctypes.c_ulonglong) for name in (
+                    "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile",
+                    "ullAvailPageFile", "ullTotalVirtual", "ullAvailVirtual",
+                    "ullAvailExtendedVirtual",
+                )),
+            ]
+
+        status = MemoryStatus(dwLength=ctypes.sizeof(MemoryStatus))
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return status.ullTotalPhys
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def is_low_memory_pc() -> bool:
+    """Return True on PCs with 4 GB of memory or less."""
+    memory = total_memory_bytes()
+    return memory is not None and memory <= LOW_MEMORY_BYTES
 
 
 class SourceReadError(OSError):
@@ -100,6 +142,18 @@ def setup_logger(output_folder: Path) -> logging.Logger:
     return logger
 
 
+def decode_at_reduced_size(image, longest_side: int) -> None:
+    """Ask Pillow to decode a large JPEG at no less than longest_side pixels.
+
+    A 12 MP photo then never has to be fully expanded in memory. Must be
+    called before the pixels are loaded; does nothing for other formats.
+    """
+    width, height = image.size
+    scale = longest_side / max(width, height)
+    if scale < 1:
+        image.draft("RGB", (max(1, int(width * scale)), max(1, int(height * scale))))
+
+
 def is_image_file(path: Path) -> bool:
     """Return True if path has a supported image extension (case-insensitive)."""
     return path.suffix.lower() in SUPPORTED_EXTENSIONS
@@ -185,6 +239,25 @@ def _reject_linked_output(folder: Path) -> None:
             raise ValueError(f"Output directory must not contain links: {directory}")
 
 
+def _open_unique(folder: Path, stem: str, suffix: str) -> tuple[BinaryIO, Path]:
+    """Exclusively create stem+suffix in folder, or stem_2, stem_3, … if taken.
+
+    A link counts as taken even when its target is missing: on Windows,
+    exclusive creation follows such a link and writes outside the folder.
+    """
+    path = folder / f"{stem}{suffix}"
+    counter = 2
+    while True:
+        _reject_linked_output(folder)
+        if not os.path.lexists(path):
+            try:
+                return path.open("xb"), path
+            except FileExistsError:
+                pass  # Created by another program since the check.
+        path = folder / f"{stem}_{counter}{suffix}"
+        counter += 1
+
+
 def safe_copy(src: Path, dest_folder: Path, filename: str, logger: logging.Logger) -> Path:
     """Copy src through an exclusively created destination, preserving metadata.
 
@@ -211,18 +284,7 @@ def safe_copy(src: Path, dest_folder: Path, filename: str, logger: logging.Logge
 
     stem = Path(filename).stem
     suffix = Path(filename).suffix
-    dest_path = dest_folder / filename
-
-    counter = 2
-    while True:
-        _reject_linked_output(dest_folder)
-        try:
-            destination = dest_path.open("xb")
-        except FileExistsError:
-            dest_path = dest_folder / f"{stem}_{counter}{suffix}"
-            counter += 1
-        else:
-            break
+    destination, dest_path = _open_unique(dest_folder, stem, suffix)
 
     created = None
     try:
@@ -258,3 +320,26 @@ def safe_copy(src: Path, dest_folder: Path, filename: str, logger: logging.Logge
         raise
     logger.debug("Copied %s → %s", src.name, dest_path)
     return dest_path
+
+
+def create_unique_file(
+    folder: Path, filename: str, write: Callable[[BinaryIO], None]
+) -> Path:
+    """Create a new file in folder and fill it using write(stream).
+
+    Never overwrites: appends _2, _3, … when the name is taken. An incomplete
+    file is removed if writing fails. Returns the path that was created.
+    """
+    _reject_linked_output(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    _reject_linked_output(folder)
+    # Split by hand: a student name may itself contain periods.
+    stem, dot, extension = filename.rpartition(".")
+    stream, path = _open_unique(folder, stem, dot + extension)
+    try:
+        with stream:
+            write(stream)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path

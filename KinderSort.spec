@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 datas, binaries, hiddenimports = [], [], []
 
@@ -8,6 +8,9 @@ for pkg in ('face_recognition', 'face_recognition_models', 'dlib'):
     datas += d
     binaries += b
     hiddenimports += h
+
+# Blank document templates used by the Word and PowerPoint album export.
+datas += collect_data_files('docx') + collect_data_files('pptx')
 
 
 a = Analysis(

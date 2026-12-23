@@ -3,6 +3,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -18,7 +19,6 @@ face_recognition_stub.load_image_file = load_image_file
 face_recognition_stub.face_locations = lambda *args, **kwargs: []
 face_recognition_stub.face_encodings = lambda *args, **kwargs: []
 face_recognition_stub.face_distance = lambda *args, **kwargs: []
-sys.modules.setdefault("face_recognition", face_recognition_stub)
 
 numpy_stub = types.ModuleType("numpy")
 
@@ -28,7 +28,6 @@ class ndarray:  # pragma: no cover - simple stub for type annotations
 
 
 numpy_stub.ndarray = ndarray
-sys.modules.setdefault("numpy", numpy_stub)
 
 pil_module = types.ModuleType("PIL")
 
@@ -39,9 +38,14 @@ class UnidentifiedImageError(Exception):
 
 pil_module.Image = object
 pil_module.UnidentifiedImageError = UnidentifiedImageError
-sys.modules.setdefault("PIL", pil_module)
 
-from sorter import PhotoSorter
+# Limit the stand-ins to this import so other test modules get the real packages.
+with patch.dict(sys.modules, {
+    "face_recognition": face_recognition_stub,
+    "numpy": numpy_stub,
+    "PIL": pil_module,
+}):
+    from sorter import PhotoSorter
 
 
 class PhotoSorterConstructorTests(unittest.TestCase):

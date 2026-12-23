@@ -29,6 +29,8 @@ Silent walkthrough with English on-screen captions: folder setup, sorting, summa
 | CPU-only | No GPU required; compatible dependencies and sufficient resources are still needed |
 | Simple GUI | Point-and-click, no terminal needed |
 | Group photo support | One photo copied to all matched students |
+| Word / PowerPoint albums | One file per student or per class, with 1, 2 or 4 photos per page; Microsoft Office is not needed to create them |
+| Low-spec mode | Faster and lighter sorting for older PCs; on by default with 4 GB of memory or less |
 | Safe operation | Files are **copied**, never moved or deleted |
 | Audit trail | Detailed log written to `kindersort_log.txt` |
 
@@ -48,6 +50,9 @@ Silent walkthrough with English on-screen captions: folder setup, sorting, summa
 3. Select the three folders (Reference / Events / Output)
 4. Click **Start Sorting**
 5. Review the summary and open the Output folder
+6. Optional: choose Word or PowerPoint, then click **Export Albums**
+
+Needs 64-bit Windows 10 or 11.
 
 Full illustrated teacher guide: [`guidebook.md`](guidebook.md)
 
@@ -104,6 +109,9 @@ Output/
   _unmatched/
     blurry_photo.jpg
     no_face_detected.jpg
+  _albums/                     ← only if albums were exported
+    Ali.docx
+    Ali.pptx
   kindersort_log.txt
 ```
 
@@ -133,6 +141,7 @@ Output/
 |---|---|
 | Face recognition | `face_recognition` + `dlib` |
 | Image handling | `Pillow` |
+| Albums | `python-docx`, `python-pptx` |
 | GUI | `tkinter` (built-in) |
 | Packaging | `PyInstaller` |
 | Language | Python 3.10+ |
@@ -141,9 +150,9 @@ Output/
 
 ## Developer Setup
 
-Validated source environment: Windows, Python **3.11.9**, dlib **19.24.2**, face_recognition **1.3.0**, face_recognition_models **0.3.0**, NumPy **1.26.4**. Python 3.10+ is the source syntax minimum; other environments have not been validated here. `requirements.txt` pins the four direct runtime dependencies, including Pillow 10.3.0; `face_recognition_models` is transitive. tkinter must be available in the Python installation.
+Validated source environment: Windows, Python **3.11.9**, dlib **19.24.2**, face_recognition **1.3.0**, face_recognition_models **0.3.0**, NumPy **1.26.4**. Python 3.10+ is the source syntax minimum; other environments have not been validated here. `requirements.txt` pins the direct runtime dependencies, including Pillow 10.3.0; `face_recognition_models` is transitive. tkinter must be available in the Python installation.
 
-The commands below are source setup instructions, not a guaranteed one-click Windows installation. Installing dlib may require a compatible compiler/toolchain or a separately verified wheel; this audit did not install dependencies, compile dlib or validate a fresh machine. PyInstaller and python-docx are optional packaging/document tools, not runtime requirements. Building an executable and distributing third-party models require separate validation; no installer or release binary was produced in this audit.
+The commands below are source setup instructions, not a guaranteed one-click Windows installation. Installing dlib may require a compatible compiler/toolchain or a separately verified wheel; this audit did not install dependencies, compile dlib or validate a fresh machine. PyInstaller is an optional packaging tool, not a runtime requirement. Building an executable and distributing third-party models require separate validation; no installer or release binary was produced in this audit.
 
 Use PowerShell activation with `.\.venv\Scripts\Activate.ps1` (subject to your existing local policy; do not weaken security policy for this project), or invoke `.\.venv\Scripts\python.exe` directly.
 
@@ -157,15 +166,17 @@ python main.py
 Build Windows executable:
 
 ```bash
-pyinstaller --onefile --windowed --name "KinderSort" main.py
+pyinstaller --noconfirm KinderSort.spec
 # Output: dist/KinderSort.exe
 ```
+
+**Build releases with the `Windows build` GitHub workflow.** A dlib installed with plain `pip` uses AVX instructions when the build PC has them, and the resulting `.exe` crashes on budget Celeron/Pentium PCs that lack AVX. The workflow builds dlib without AVX, runs the tests, sorts and exports sample photos with the packaged `.exe`, and opens its window. Pushing a tag such as `v1.4` also creates a draft release with the `.exe`; review it, then publish.
 
 ## Safe use and current guide
 
 See [the current teacher guide](guidebook.md#safety-retry-and-privacy) for filename rules, folder safety, Cancel/close behavior, error counts, retries and privacy. Existing Word documentation and screenshots are historical and have not been revalidated for this source version. Release links above do not establish that a downloadable executable contains these changes.
 
-Output must be separate from both inputs. Use ordinary local folders without links/reparse points and do not change them while sorting. Reference names must be unique ignoring case and extension; `_unmatched` and `kindersort_log.txt` are reserved, and names must not end in a period or space. Activity root photos and nested subfolders are supported.
+Output must be separate from both inputs. Use ordinary local folders without links/reparse points and do not change them while sorting. Reference names must be unique ignoring case and extension; `_unmatched`, `_albums` and `kindersort_log.txt` are reserved, and names must not end in a period or space. Activity root photos and nested subfolders are supported.
 
 `_unmatched` contains normal nonmatches and readable originals of processing-error photos; check Summary to distinguish them. The log is `Output/kindersort_log.txt` and may contain names, paths and reference error text. Protect photos and logs under school privacy rules and manually verify matches before sharing.
 

@@ -15,8 +15,11 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from utils import (
+    ALBUMS_FOLDER,
+    UNMATCHED_FOLDER,
     build_output_filename,
     collect_event_images,
+    decode_at_reduced_size,
     is_image_file,
     safe_copy,
     SourceReadError,
@@ -46,13 +49,26 @@ class PhotoSorter:
         events_folder: Path,
         output_folder: Path,
         logger: logging.Logger,
+        low_spec: bool = False,
     ) -> None:
-        """Store folder paths and logger; initialise empty encoding dict."""
+        """Store settings; initialise empty encoding dict.
+
+        Args:
+            reference_folder: Folder with one photo per student.
+            events_folder: Folder of unsorted event photos.
+            output_folder: Folder that receives the sorted copies.
+            logger: Destination for progress and error records.
+            low_spec: Trade some accuracy for speed and memory. Event photos
+                skip the CNN retry and are encoded once instead of three
+                times (this dominates group photos), and reference photos are shrunk before
+                detection instead of running CNN at full resolution.
+        """
         super().__init__()
         self.reference_folder = reference_folder
         self.events_folder = events_folder
         self.output_folder = output_folder
         self.logger = logger
+        self.low_spec = low_spec
         self._student_encodings: dict[str, np.ndarray] = {}
         self.error_details: list[dict[str, object]] = []
 
@@ -97,7 +113,9 @@ class PhotoSorter:
         seen_names: dict[str, Path] = {}
         for ref_path in reference_images:
             student_name = ref_path.stem
-            if student_name.casefold() in {"_unmatched", "kindersort_log.txt"}:
+            if student_name.casefold() in {
+                UNMATCHED_FOLDER, ALBUMS_FOLDER, "kindersort_log.txt"
+            }:
                 raise ValueError(
                     f"Invalid reference image '{ref_path.name}': student name "
                     f"'{student_name}' is reserved for KinderSort output. "
@@ -134,9 +152,18 @@ class PhotoSorter:
             validate_input_path(ref_path)
             stage = "image reading"
             try:
-                image = face_recognition.load_image_file(str(ref_path))
-                stage = "face detection"
-                locations = face_recognition.face_locations(image, model="cnn")
+                if self.low_spec:
+                    image = self._load_and_resize(ref_path)
+                    stage = "face detection"
+                    locations = face_recognition.face_locations(image)
+                    if not locations:
+                        # A missed reference blocks the whole run, so this
+                        # retry is worth its cost even on a slow PC.
+                        locations = face_recognition.face_locations(image, model="cnn")
+                else:
+                    image = face_recognition.load_image_file(str(ref_path))
+                    stage = "face detection"
+                    locations = face_recognition.face_locations(image, model="cnn")
                 stage = "face encoding"
                 encodings = face_recognition.face_encodings(
                     image, known_face_locations=locations, num_jitters=10, model="large"
@@ -209,7 +236,10 @@ class PhotoSorter:
 
         counts = {"total": total, "matched": 0, "unmatched": 0, "skipped": 0, "errors": 0}
 
-        self.logger.info("Starting sort — %d images found", total)
+        self.logger.info(
+            "Starting sort — %d images found (low-spec mode %s)",
+            total, "on" if self.low_spec else "off",
+        )
 
         for current, (image_path, event_name) in enumerate(images, start=1):
             if cancelled():
@@ -227,12 +257,13 @@ class PhotoSorter:
                 rgb_image = self._load_and_resize(image_path)
                 stage = "HOG detection"
                 face_locations = face_recognition.face_locations(rgb_image)  # HOG — fast
-                if not face_locations:
+                if not face_locations and not self.low_spec:
                     stage = "CNN detection"
                     face_locations = face_recognition.face_locations(rgb_image, model="cnn")  # CNN fallback
                 stage = "face encoding"
                 face_encodings = face_recognition.face_encodings(
-                    rgb_image, face_locations, num_jitters=3, model="large"
+                    rgb_image, face_locations,
+                    num_jitters=1 if self.low_spec else 3, model="large",
                 )
                 stage = "face matching"
                 matched_students: set[str] = set()
@@ -307,6 +338,8 @@ class PhotoSorter:
             UnidentifiedImageError: If Pillow cannot read the file format.
         """
         with Image.open(image_path) as img:
+            if self.low_spec:
+                decode_at_reduced_size(img, self.MAX_IMAGE_DIMENSION)
             img = img.convert("RGB")
             width, height = img.size
             longest = max(width, height)

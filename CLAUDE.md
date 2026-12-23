@@ -23,6 +23,7 @@
 | Face Recognition | `face_recognition` (dlib) | Free, offline, CPU-capable |
 | Image Handling | `Pillow` | Lightweight, reliable |
 | GUI | `tkinter` | Built-in Python, no extra install |
+| Albums | `python-docx`, `python-pptx` | Creates Word/PowerPoint files without Office |
 | Packaging | `PyInstaller` | Produces single `.exe` |
 
 ---
@@ -75,11 +76,21 @@
 
 ---
 
+## Album Export
+- Exports matched photos only, to `Output/_albums/`; `_unmatched/` is never included
+- Teacher chooses: Word / PowerPoint / both, one file per student or per class, 1 / 2 / 4 photos per page
+- Runs automatically after sorting when a format is chosen, or from **Export Albums** on an already sorted folder
+- Never overwrites an album; files are split at 100 photos
+
+---
+
 ## Performance & Constraints
 - Must work with **no GPU** — use CPU only (dlib default)
 - Target: process 500 photos in under 15 minutes on low-spec machine
 - Tolerance: `face_recognition` distance threshold = `0.5` (slightly strict to avoid false matches)
 - If a photo has no detectable face, skip gracefully and log to `_unmatched/`
+- Low-spec mode (default when RAM ≤ 4 GB): no CNN retry for event photos, single-pass encoding, reduced-size decoding
+- Release builds must use a dlib compiled **without AVX**, or the `.exe` crashes on budget CPUs
 - RAM-friendly: process one image at a time, do not batch-load all into memory
 
 ---
@@ -102,12 +113,11 @@
 ## Packaging Instructions (PyInstaller)
 ```bash
 pip install pyinstaller
-pyinstaller --onefile --windowed --name "KinderSort" main.py
+pyinstaller --noconfirm KinderSort.spec
 ```
-- `--onefile` → single `.exe`
-- `--windowed` → no terminal window popup
+- The spec produces a single `.exe` with no terminal window, and bundles model files and Office templates
+- Releases are built by `.github/workflows/windows-build.yml`
 - Output in `/dist/KinderSort.exe`
-- Include any required dlib model files using `--add-data` if needed
 
 ---
 
@@ -117,6 +127,7 @@ kindersort/
 ├── CLAUDE.md          ← this file
 ├── main.py            ← entry point, GUI
 ├── sorter.py          ← face recognition logic
+├── album_export.py    ← Word/PowerPoint albums
 ├── utils.py           ← file helpers, naming, logging
 ├── requirements.txt   ← all dependencies pinned
 └── dist/

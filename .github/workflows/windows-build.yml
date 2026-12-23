@@ -33,7 +33,7 @@ jobs:
 
       - name: Restore dlib wheel
         id: dlib
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: wheels
           key: dlib-19.24.2-cp311-win64-noavx-v1
@@ -54,6 +54,14 @@ jobs:
           if (Select-String -Path sdist/build.log -Pattern 'Enabling AVX' -Quiet) { throw 'dlib was built with AVX' }
           New-Item -ItemType Directory -Force wheels | Out-Null
           Copy-Item "sdist/dlib-$env:DLIB_VERSION/dist/*.whl" wheels
+
+      # Saved right away so that a later failure does not force a rebuild.
+      - name: Save dlib wheel
+        if: steps.dlib.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: wheels
+          key: ${{ steps.dlib.outputs.cache-primary-key }}
 
       - name: Install dependencies
         run: |

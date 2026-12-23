@@ -110,7 +110,7 @@ class TestAlbumExport(unittest.TestCase):
 
     def test_caption_is_event_name(self):
         self.photo("Ali", "Sports_Day__IMG__1.jpg")
-        self.photo("Ali", "manual.jpg")
+        self.photo("Ali", "untitled.jpg")  # Sorts last with or without case.
         document = Document(self.export(WORD, photos_per_page=2)["files"][0])
         cells = [cell.text.strip() for row in document.tables[0].rows for cell in row.cells]
         self.assertEqual(cells, ["Sports Day", ""])
@@ -181,6 +181,17 @@ class TestAlbumExport(unittest.TestCase):
         with self.assertRaises(OSError):
             create_unique_file(self.albums, "Ali.docx", write)
         self.assertEqual(list(self.albums.iterdir()), [])
+
+    def test_dangling_link_is_never_written_through(self):
+        self.albums.mkdir(parents=True)
+        outside = self.output / "outside.docx"
+        try:
+            (self.albums / "Ali.docx").symlink_to(outside)
+        except OSError:
+            self.skipTest("Creating links is not permitted here")
+        path = create_unique_file(self.albums, "Ali.docx", lambda stream: None)
+        self.assertEqual(path.name, "Ali_2.docx")
+        self.assertFalse(outside.exists())
 
     def test_name_with_periods_is_numbered_correctly(self):
         for expected in ("Ali b. Abu.docx", "Ali b. Abu_2.docx"):

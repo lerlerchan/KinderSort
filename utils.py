@@ -239,6 +239,25 @@ def _reject_linked_output(folder: Path) -> None:
             raise ValueError(f"Output directory must not contain links: {directory}")
 
 
+def _open_unique(folder: Path, stem: str, suffix: str) -> tuple[BinaryIO, Path]:
+    """Exclusively create stem+suffix in folder, or stem_2, stem_3, … if taken.
+
+    A link counts as taken even when its target is missing: on Windows,
+    exclusive creation follows such a link and writes outside the folder.
+    """
+    path = folder / f"{stem}{suffix}"
+    counter = 2
+    while True:
+        _reject_linked_output(folder)
+        if not os.path.lexists(path):
+            try:
+                return path.open("xb"), path
+            except FileExistsError:
+                pass  # Created by another program since the check.
+        path = folder / f"{stem}_{counter}{suffix}"
+        counter += 1
+
+
 def safe_copy(src: Path, dest_folder: Path, filename: str, logger: logging.Logger) -> Path:
     """Copy src through an exclusively created destination, preserving metadata.
 
@@ -265,18 +284,7 @@ def safe_copy(src: Path, dest_folder: Path, filename: str, logger: logging.Logge
 
     stem = Path(filename).stem
     suffix = Path(filename).suffix
-    dest_path = dest_folder / filename
-
-    counter = 2
-    while True:
-        _reject_linked_output(dest_folder)
-        try:
-            destination = dest_path.open("xb")
-        except FileExistsError:
-            dest_path = dest_folder / f"{stem}_{counter}{suffix}"
-            counter += 1
-        else:
-            break
+    destination, dest_path = _open_unique(dest_folder, stem, suffix)
 
     created = None
     try:
@@ -327,15 +335,7 @@ def create_unique_file(
     _reject_linked_output(folder)
     # Split by hand: a student name may itself contain periods.
     stem, dot, extension = filename.rpartition(".")
-    path = folder / filename
-    counter = 2
-    while True:
-        try:
-            stream = path.open("xb")
-            break
-        except FileExistsError:
-            path = folder / f"{stem}_{counter}{dot}{extension}"
-            counter += 1
+    stream, path = _open_unique(folder, stem, dot + extension)
     try:
         with stream:
             write(stream)

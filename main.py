@@ -23,7 +23,7 @@ from utils import (
     validate_folder_separation,
 )
 
-APP_VERSION = "1.4"
+APP_VERSION = "1.4.1"
 
 EXPORT_FORMATS: dict[str, tuple[str, ...]] = {
     "Don't export": (),

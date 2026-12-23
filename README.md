@@ -45,8 +45,8 @@ Silent walkthrough with English on-screen captions: folder setup, sorting, summa
 
 ## Quick Start (Teachers)
 
-1. Download `KinderSort.exe` from the [**Releases**](https://github.com/lerlerchan/KinderSort/releases) page
-2. Double-click `KinderSort.exe` — no installation needed
+1. Download `KinderSort-Setup.exe` from the [**Releases**](https://github.com/lerlerchan/KinderSort/releases) page
+2. Double-click it, click **Next** and **Install**, then open KinderSort from the desktop shortcut. No administrator password is needed. To avoid installing, download `KinderSort.exe` instead and double-click it; it unpacks itself at every start
 3. Select the three folders (Reference / Events / Output)
 4. Click **Start Sorting**
 5. Review the summary and open the Output folder
@@ -167,10 +167,11 @@ Build Windows executable:
 
 ```bash
 pyinstaller --noconfirm KinderSort.spec
-# Output: dist/KinderSort.exe
+# Output: dist/KinderSort.exe (single file) and dist/KinderSort/ (folder for the installer)
+# Installer, with Inno Setup 6: iscc /DAppVersion=1.4.1 installer.iss
 ```
 
-**Build releases with the `Windows build` GitHub workflow.** A dlib installed with plain `pip` uses AVX instructions when the build PC has them, and the resulting `.exe` crashes on budget Celeron/Pentium PCs that lack AVX. The workflow builds dlib without AVX, runs the tests, sorts and exports sample photos with the packaged `.exe`, and opens its window. Pushing a tag such as `v1.4` also creates a draft release with the `.exe`; review it, then publish.
+**Build releases with the `Windows build` GitHub workflow.** A dlib installed with plain `pip` uses AVX instructions when the build PC has them, and the resulting `.exe` crashes on budget Celeron/Pentium PCs that lack AVX. The workflow builds dlib without AVX, runs the tests, builds the installer, and checks that both the single `.exe` and the installed program sort, export and open. Pushing a tag such as `v1.4.1`, which must match `APP_VERSION` in `main.py`, also creates a draft release with both files; review it, then publish.
 
 ## Safe use and current guide
 

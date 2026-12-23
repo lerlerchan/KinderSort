@@ -37,8 +37,8 @@ KinderSort 是一个离线桌面工具，面向幼儿园老师。它会扫描活
 
 ## 使用步骤（老师快速上手）
 
-1. 从 [**Releases**](https://github.com/lerlerchan/KinderSort/releases) 页面下载 `KinderSort.exe`
-2. 双击运行 `KinderSort.exe`——无需安装
+1. 从 [**Releases**](https://github.com/lerlerchan/KinderSort/releases) 页面下载 `KinderSort-Setup.exe`
+2. 双击运行，依次点击 **Next**、**Install**，之后从桌面快捷方式打开；无需管理员密码。不想安装可改为下载 `KinderSort.exe` 直接双击，但每次启动都要先解压
 3. 依次选择三个目录（Reference / Events / Output）
 4. 点击 **Start Sorting**
 5. 查看完成摘要并打开输出目录确认结果
@@ -156,7 +156,8 @@ python main.py
 
 ```bash
 pyinstaller --noconfirm KinderSort.spec
-# 输出：dist/KinderSort.exe
+# 输出：dist/KinderSort.exe（单文件）和 dist/KinderSort/（供安装程序使用）
+# 安装程序（Inno Setup 6）：iscc /DAppVersion=1.4.1 installer.iss
 ```
 
 正式版本请使用 GitHub 的 `Windows build` 工作流构建：它会编译不含 AVX 指令的 dlib。直接用 `pip` 安装的 dlib 可能启用 AVX，生成的 `.exe` 在部分 Celeron/Pentium 电脑上会崩溃。

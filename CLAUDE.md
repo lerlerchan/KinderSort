@@ -4,7 +4,7 @@
 - **Project Name:** KinderSort — Student Photo Organiser
 - **Purpose:** Automatically sort kindergarten event photos into individual student folders using offline face recognition
 - **Target User:** Non-technical kindergarten teacher (Windows PC, no coding knowledge)
-- **Final Deliverable:** A single `.exe` file the teacher can double-click with no installation required
+- **Final Deliverable:** `KinderSort-Setup.exe`, a Next-Next-Finish installer with no admin password, plus a single `KinderSort.exe` that needs no installation
 
 ---
 
@@ -115,7 +115,9 @@
 pip install pyinstaller
 pyinstaller --noconfirm KinderSort.spec
 ```
-- The spec produces a single `.exe` with no terminal window, and bundles model files and Office templates
+- The spec produces a single `.exe` and a `dist/KinderSort/` folder, with no terminal window; both bundle model files and Office templates
+- `installer.iss` (Inno Setup 6) turns the folder into `dist/KinderSort-Setup.exe`; never change its `AppId`
+- Release tags must match `APP_VERSION` in `main.py`
 - Releases are built by `.github/workflows/windows-build.yml`
 - Output in `/dist/KinderSort.exe`
 
@@ -129,6 +131,7 @@ kindersort/
 ├── sorter.py          ← face recognition logic
 ├── album_export.py    ← Word/PowerPoint albums
 ├── utils.py           ← file helpers, naming, logging
+├── installer.iss      ← Windows installer
 ├── requirements.txt   ← all dependencies pinned
 └── dist/
     └── KinderSort.exe ← final deliverable

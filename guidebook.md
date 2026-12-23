@@ -48,7 +48,15 @@ Starting with an empty output folder is recommended, but is not required. Existi
 
 ### Step 1 — Open KinderSort
 
-Double-click the **KinderSort.exe** file to launch the app.
+**First time only:** double-click **KinderSort-Setup.exe**, click **Next**, then **Install**. No administrator password is needed.
+
+After that, double-click **KinderSort** on your desktop.
+
+If you prefer not to install anything, download **KinderSort.exe** and double-click it instead.
+
+> Windows may say "Windows protected your PC" because KinderSort is not code-signed. If you downloaded it from the official Releases page, click **More info**, then **Run anyway**.
+
+To remove KinderSort, use **Settings → Apps**. Your photos are not deleted.
 
 ![KinderSort on launch](guidebook_assets/01_launch.png)
 

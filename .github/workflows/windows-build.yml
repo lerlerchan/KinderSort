@@ -1,5 +1,6 @@
-# Tests KinderSort on Windows, builds KinderSort.exe and checks that it works.
-# Pushing a tag such as v1.4 also creates a draft release with the .exe.
+# Tests KinderSort on Windows, builds KinderSort.exe and the installer, and
+# checks that both work. Pushing a tag such as v1.4.1 also creates a draft
+# release with both files.
 name: Windows build
 
 on:
@@ -77,43 +78,59 @@ jobs:
       - name: Build KinderSort.exe
         run: pyinstaller --noconfirm KinderSort.spec
 
+      - name: Build the installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = [regex]::Match((Get-Content main.py -Raw), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match APP_VERSION $version"
+          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc "/DAppVersion=$version" installer.iss
+          Get-ChildItem dist/*.exe | Select-Object Name, Length
+
       # A public-domain NASA portrait shipped with scikit-image: no real
       # student photos are involved.
-      - name: Sort and export with the packaged program
+      - name: Make sample photos
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           python -m venv "$env:RUNNER_TEMP/samples-venv"
           & "$env:RUNNER_TEMP/samples-venv/Scripts/python.exe" -m pip install --quiet "scikit-image==0.25.2"
-          $work = "$env:RUNNER_TEMP/self-test"
-          & "$env:RUNNER_TEMP/samples-venv/Scripts/python.exe" tests/make_sample_photos.py $work
-          $run = Start-Process dist/KinderSort.exe -ArgumentList '--self-test', "$work/reference", "$work/events", "$work/output" -PassThru
-          if (-not $run.WaitForExit(300000)) { $run.Kill($true); throw 'Self-test timed out' }
-          Get-Content "$work/output/kindersort_log.txt" -Encoding utf8
-          Get-ChildItem -Recurse -File $work/output | Select-Object FullName, Length
-          "Peak memory: {0:N0} MB" -f ($run.PeakWorkingSet64 / 1MB)
-          if ($run.ExitCode -ne 0) { throw "Self-test failed with code $($run.ExitCode)" }
-          foreach ($file in 'Eileen.docx', 'Eileen.pptx') {
-            if (-not (Test-Path "$work/output/_albums/$file")) { throw "$file is missing" }
-          }
+          & "$env:RUNNER_TEMP/samples-venv/Scripts/python.exe" tests/make_sample_photos.py "$env:RUNNER_TEMP/samples"
 
-      - name: Open the window
+      - name: Check the single .exe
+        run: tests/check_packaged_app.ps1 -App dist/KinderSort.exe -Samples "$env:RUNNER_TEMP/samples" -Output "$env:RUNNER_TEMP/output-single"
+
+      - name: Install, check and uninstall
         run: |
-          $app = Start-Process dist/KinderSort.exe -PassThru
-          $title = $null
-          foreach ($second in 1..60) {
-            Start-Sleep 1
-            $title = (Get-Process KinderSort -ErrorAction SilentlyContinue).MainWindowTitle | Where-Object { $_ -like 'KinderSort v*' }
-            if ($title) { break }
+          $ErrorActionPreference = 'Stop'
+          $folder = "$env:LOCALAPPDATA\Programs\KinderSort"
+          $shortcut = "$([Environment]::GetFolderPath('Desktop'))\KinderSort.lnk"
+          # Twice, because installing over an existing copy is how updates work.
+          foreach ($attempt in 1, 2) {
+            $setup = Start-Process dist/KinderSort-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
           }
-          Get-Process KinderSort -ErrorAction SilentlyContinue | Stop-Process -Force
-          if (-not $title) { throw 'The KinderSort window did not open' }
-          "Opened: $title"
+          foreach ($path in "$folder\KinderSort.exe", $shortcut) {
+            if (-not (Test-Path $path)) { throw "$path was not installed" }
+          }
+          tests/check_packaged_app.ps1 -App "$folder\KinderSort.exe" -Samples "$env:RUNNER_TEMP/samples" -Output "$env:RUNNER_TEMP/output-installed"
+          Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          foreach ($second in 1..30) { if (-not (Test-Path "$folder\KinderSort.exe")) { break }; Start-Sleep 1 }
+          foreach ($path in "$folder\KinderSort.exe", $shortcut) {
+            if (Test-Path $path) { throw "$path was left behind" }
+          }
+          'RESULT installer: installed, updated and uninstalled'
 
       - uses: actions/upload-artifact@v4
         with:
           name: KinderSort-windows
-          path: dist/KinderSort.exe
+          path: |
+            dist/KinderSort.exe
+            dist/KinderSort-Setup.exe
           if-no-files-found: error
 
   release:
@@ -130,6 +147,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" KinderSort.exe
+          gh release create "$GITHUB_REF_NAME" KinderSort-Setup.exe KinderSort.exe
           --repo "$GITHUB_REPOSITORY" --draft --generate-notes
           --title "KinderSort $GITHUB_REF_NAME"

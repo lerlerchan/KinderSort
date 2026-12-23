@@ -28,6 +28,7 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+# Single file: dist/KinderSort.exe. Unpacks itself every time it starts.
 exe = EXE(
     pyz,
     a.scripts,
@@ -47,4 +48,25 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+)
+
+# Folder: dist/KinderSort/, used by installer.iss. Starts without unpacking.
+folder_exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name='KinderSort',
+    debug=False,
+    strip=False,
+    upx=False,
+    console=False,
+)
+folder = COLLECT(
+    folder_exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    name='KinderSort',
 )
